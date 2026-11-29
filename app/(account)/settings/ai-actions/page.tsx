@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { redirect } from 'next/navigation'
 import { getCurrentUser } from '@/lib/session'
 import { PageHeader } from '@/components/shared'
@@ -25,6 +26,9 @@ export default async function AiActionsPage({ searchParams }: { searchParams: Pr
         title="Actions IA à approuver"
         description="Les actions à fort impact préparées par vos assistants en contrôle total avec validation dans Kledg. Rien n'est exécuté tant que vous ne les avez pas approuvées ici."
       />
+      {process.env.BETTER_AUTH_URL === 'https://compta.secretiar.com' && (
+        <Button asChild><a href="/_approval/">Approuver avec ma clé d’accès</a></Button>
+      )}
       <AiActionsList highlight={typeof action === 'string' ? action : null} />
     </div>
   )

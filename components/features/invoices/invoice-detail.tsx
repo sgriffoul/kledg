@@ -210,7 +210,7 @@ export function InvoiceDetailView({ companyId, invoiceId }: { companyId: string;
     const settlement = method === 'bank' ? { method, transactionId: transaction.trim() } : { method, date: paymentDay }
     const url = `/api/invoices/${invoiceId}/prepare-payment`
     const plan = await send(url, 'POST', { settlement, preview: true }) as { lines: Array<{ accountCode: string; debit: number; credit: number }> }
-    const ok = await confirm({ title: 'Préparer le règlement intégral ?', confirmLabel: 'Créer le brouillon',
+    const ok = await confirm({ title: 'Préparer le règlement intégral ?', confirmLabel: 'Créer le brouillon',
       description: plan.lines.map(l => `${l.accountCode} · ${l.debit ? 'débit' : 'crédit'} ${(l.debit || l.credit).toFixed(2)} €`).join(' / ') })
     if (ok) {
       await send(url, 'POST', { settlement, preview: false })

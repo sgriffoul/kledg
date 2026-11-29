@@ -41,7 +41,7 @@ interface InvoiceRow {
 }
 
 function InvoiceAmount({ cents, currency }: { cents: number | null; currency?: string }) {
-  if (cents === null) return <>—</>
+  if (cents === null) return <>N/D</>
   if (currency && currency !== 'EUR') return <span>{new Intl.NumberFormat('fr-FR', { style: 'currency', currency }).format(cents / 100)}</span>
   return <Amount value={cents / 100} />
 }
@@ -218,7 +218,7 @@ export function InvoiceList({ companyId, direction }: { companyId: string; direc
                       <span className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span>
                           {invoice.typeCode === '381' ? 'Avoir ' : ''}
-                          {invoice.number ? `n°\u00a0${invoice.number}` : 'numéro à l’émission'}, {invoice.issueDate ? <DateDisplay value={invoice.issueDate} /> : '—'}
+                          {invoice.number ? `n°\u00a0${invoice.number}` : 'numéro à l’émission'}, {invoice.issueDate ? <DateDisplay value={invoice.issueDate} /> : 'N/D'}
                           {sale && invoiceOriginLabel(invoice.origin, invoice.createdInQonto) ? `, ${invoiceOriginLabel(invoice.origin, invoice.createdInQonto)?.toLowerCase()}` : ''}
                         </span>
                         <InvoiceBadge status={invoice.status} />
@@ -252,7 +252,7 @@ export function InvoiceList({ companyId, direction }: { companyId: string; direc
                       list.items.map((invoice) => (
                         <TableRow key={invoice.id}>
                           <TableCell>
-                            {invoice.issueDate ? <DateDisplay value={invoice.issueDate} /> : '—'}
+                            {invoice.issueDate ? <DateDisplay value={invoice.issueDate} /> : 'N/D'}
                           </TableCell>
                           <TableCell>
                             <Link href={invoiceHref(invoice)} target={invoice.attachmentId ? '_blank' : undefined} rel={invoice.attachmentId ? 'noopener noreferrer' : undefined} className="text-link underline-offset-4 hover:underline">
@@ -267,7 +267,7 @@ export function InvoiceList({ companyId, direction }: { companyId: string; direc
                             {invoice.tiers.name} <span className="text-muted-foreground font-mono text-xs">{invoice.tiers.auxiliaryAccountNumber}</span>
                           </TableCell>
                           <TableCell>
-                            {invoice.dueDate ? <DateDisplay value={invoice.dueDate} /> : '—'}
+                            {invoice.dueDate ? <DateDisplay value={invoice.dueDate} /> : 'N/D'}
                           </TableCell>
                           <TableCell numeric>
                             <InvoiceAmount cents={invoice.unitemizedCents ? null : invoice.totalExclTaxCents} currency={invoice.currency} />

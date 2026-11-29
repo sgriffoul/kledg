@@ -76,6 +76,8 @@ describe.skipIf(!available)('invoice routes (PostgreSQL)', () => {
       payment: await import('@/app/api/invoices/[id]/payments/[paymentId]/route'),
       settle: await import('@/app/api/invoices/[id]/settle/route'),
       attachment: await import('@/app/api/invoices/[id]/attachment/route'),
+      adopt: await import('@/app/api/invoices/adopt-purchase/route'),
+      prepare: await import('@/app/api/invoices/[id]/prepare-payment/route'),
       importQonto: await import('@/app/api/invoices/import-qonto/route'),
       vat: await import('@/app/api/companies/[id]/vat-settings/route'),
       numbering: await import('@/app/api/companies/[id]/invoice-numbering/route'),
@@ -91,6 +93,13 @@ describe.skipIf(!available)('invoice routes (PostgreSQL)', () => {
 
   afterAll(async () => {
     await prisma?.$disconnect()
+  })
+
+  it('requires an attachment reference and a supplier invoice for settlement', async () => {
+    const invalid = await call('adopt', 'POST', '/api/invoices/adopt-purchase', { companyId: books.companyId, attachmentId: '' })
+    expect(invalid.status).toBe(400)
+    const missing = await call('prepare', 'POST', '/api/invoices/missing/prepare-payment', { settlement: { method: 'wallet', date: '2026-05-01' } }, { id: 'missing' })
+    expect(missing.status).toBe(404)
   })
 
   it('creates, searches, reads, updates and deletes tiers', async () => {

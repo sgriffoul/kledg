@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DateInput } from '@/components/ui/date-input'
+import { FileInput } from '@/components/ui/file-input'
 import { Input } from '@/components/ui/input'
 import { AmountInput } from '@/components/ui/amount-input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -293,7 +294,7 @@ export function InvoiceForm({ companyId, direction, invoiceId, initial, edited }
           {!sale ? (
             <fieldset className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
               <legend className="mb-2 font-medium">Justificatif fournisseur</legend>
-              {!invoiceId ? <label>PDF original<Input type="file" accept="application/pdf" onChange={e => setPdf(e.target.files?.[0] ?? null)} /></label> : null}
+              {!invoiceId ? <div><label htmlFor="supplier-original">PDF original</label><FileInput id="supplier-original" accept="application/pdf" onChange={e => setPdf(e.target.files?.[0] ?? null)} /></div> : null}
               <label>Autoliquidation des prestations
                 <select className="block rounded border p-2" value={reverseRate} onChange={e => setReverseRate(e.target.value)}>
                   <option value="">Aucune</option>
