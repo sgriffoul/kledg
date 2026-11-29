@@ -4,12 +4,27 @@ Toutes les évolutions notables de Kledg sont consignées ici. Le format suit [K
 
 ## [Non publié]
 
+## [0.9.1] - 2026-11-24
+
+### Modifié
+
+- Dépendances : `effect` passe en 3.22 (alerte Dependabot, déni de service par une expression régulière de `Schema.TemplateLiteral`), dans l'application et dans l'outil de migration de l'image Docker. Kledg ne l'utilise pas directement (il vient de Prisma et de la validation des formulaires) et ne lui passe aucune donnée d'utilisateur.
+
+## [0.9.0] - 2026-11-24
+
 ### Ajouté
 
+- Remboursement d'un crédit de TVA (#173) : sur la page Déclarations de TVA, le dépôt d'une CA3 créditrice a une case « Remboursement demandé » (ligne 26, formulaire 3519), à côté du montant payé et du crédit reporté. L'écriture de liquidation porte ce montant au compte 44583 « Remboursement de taxes sur le chiffre d'affaires demandé » et seul le reste du crédit au 44567 : plus d'écriture manuelle de 44567 vers 44583. Le remboursement ne peut pas dépasser le crédit de la période (ligne 25) ; le remboursement reçu solde le 44583 sans contrôle bloquant. Migration de la base : colonne du remboursement demandé.
 - Preuve d'intégrité du grand livre (#147) : la base calcule l'empreinte SHA-256 de chaque écriture validée et de ses lignes, et chaque clôture de période ou d'exercice scelle les écritures validées de l'exercice (scellements en ajout seul). Le rapport de conformité du FEC recalcule empreintes et scellements et signale une écriture modifiée, ajoutée ou supprimée directement dans la base de données. Migration de la base : empreinte des écritures déjà validées, table des scellements.
+
+### Modifié
+
+- Liens vers la documentation : la documentation du site est rangée par rubrique (Démarrer, Banque, Saisie et justificatifs, Déclarations et impôts…) et ses pages ont une nouvelle adresse, `www.kledg.com/fr/docs/<rubrique>/<page>`. Les liens d'aide de Kledg et les renvois de `docs/` pointent vers ces adresses. Les anciennes adresses redirigent vers les nouvelles.
 
 ### Corrigé
 
+- Saisie d'une écriture : sans journal choisi, le formulaire affichait un message en anglais (« Invalid input: expected string, received undefined »). Il indique maintenant « Journal requis ».
+- Échéances, DAS2 : la date affichée ne comptait pas les 15 jours de plus accordés au dépôt en ligne, obligatoire pour la DAS2 (20 mai 2026 au lieu du 5 mai pour les versements de 2025, selon le calendrier fiscal et le cahier des charges de la DGFiP). Elle les indique maintenant, comme pour la liasse. Une association ou une entreprise qui n'est pas à l'impôt sur les sociétés ne voyait pas sa DAS2 même avec le réglage activé : elle est maintenant due le deuxième jour ouvré qui suit le 1er mai. Le réglage et la règle citent aussi les courtages, ristournes, gratifications et droits d'auteur et d'inventeur (CGI art. 240 et 241) et rappellent que le dépôt se fait en ligne uniquement.
 - Contournements des contrôles de la base (#161) : `kledg.company_purge` et `kledg.closed_year_bypass` pouvaient être activés par le rôle de l'application. Ils ne valent plus que pour le propriétaire de la base (migrations, maintenance). L'application supprime une société et sa comptabilité par la seule fonction `kledg_purge_companies` (`purgeCompaniesInTx`), limitée aux sociétés que le contexte de la requête peut supprimer. Les instances dérivées qui posaient ces réglages (démo, offre hébergée) doivent passer par cette fonction. Migration de la base : fonction de purge, table des marques de purge réservée au propriétaire.
 - Écritures insérées comme validées (#161) : une écriture insérée directement dans la base avec le statut validé échappait aux contrôles de la validation (numéro définitif, équilibre, empreinte). La base la refuse maintenant : une écriture se crée en brouillon, puis se valide, comme le font toutes les fonctions de Kledg et l'import du FEC. Migration de la base : déclencheur à l'insertion.
 - Journal d'audit (#161) : la clôture d'une période et la suppression d'un brouillon s'inscrivaient au journal d'audit après coup, et une écriture du journal qui échouait était ignorée. Elles s'y inscrivent maintenant dans la même transaction que l'opération, comme la clôture de l'exercice.
