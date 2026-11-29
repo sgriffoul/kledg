@@ -23,6 +23,7 @@ type Tenant = 'a' | 'b'
 
 /** How to name a row of each table in SQL (tables without an `id` column). */
 export const ROW_KEY: Readonly<Record<string, string>> = {
+  _EntryAttachments: `"A" || ':' || "B"`,
   ai_access_grant_companies: `"grantId" || ':' || "companyId"`,
   company_onboarding: `"companyId"`,
 }
@@ -213,8 +214,9 @@ export async function seedTenants(prisma: PrismaClient): Promise<SeededKeys> {
         data: { id: id('tax_regime_history'), companyId, regimeType: 'IS', regime: 'reel', startDate: day('2026-01-01') },
       })
       record('tax_regime_history', p, id('tax_regime_history'))
-      await prisma.attachment.create({ data: { id: id('attachments'), companyId, fileName: 'piece.pdf' } })
+      await prisma.attachment.create({ data: { id: id('attachments'), companyId, fileName: 'piece.pdf', supportedEntries: { connect: { id: id('accounting_entries') } } } })
       record('attachments', p, id('attachments'))
+      record('_EntryAttachments', p, `${id('accounting_entries')}:${id('attachments')}`)
 
       await prisma.balanceSheetLineConfig.create({
         data: { id: id('balance_sheet_line_configs'), companyId, lineLabel: 'Actif', balanceType: 'asset', order: 0 },

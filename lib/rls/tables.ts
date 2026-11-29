@@ -86,6 +86,7 @@ export const COMPANY_TABLES: readonly string[] = [
 
 /** Child tables reachable through their parent (EXISTS policies): table -> [parent, foreign key]. */
 export const CHILD_TABLES: Readonly<Record<string, readonly [parent: string, foreignKey: string]>> = {
+  _EntryAttachments: ['accounting_entries', 'A'],
   bank_accounts: ['bank_connections', 'bankConnectionId'],
   bank_transaction_matches: ['bank_accounts', 'bankAccountId'],
   transaction_rule_conditions: ['transaction_rules', 'ruleId'],

@@ -135,7 +135,24 @@ export async function seedCompany(prefix: 'a' | 'b', name: string, slug: string,
     },
     include: { lines: true },
   })
+  const supplier = await prisma.tiers.create({ data: { companyId: company.id, kind: 'SUPPLIER', name: 'Fournisseur de test', auxiliaryAccountNumber: 'F002' } })
+  const pdf = await prisma.receiptFile.create({ data: { companyId: company.id, contentType: 'application/pdf', sha256: '1'.repeat(64), size: 1, content: Buffer.from('x') } })
+  const attachment = await prisma.attachment.create({ data: {
+    companyId: company.id, supplierId: supplier.id, receiptFileId: pdf.id, fileName: 'F-1.pdf',
+    providerData: { purchaseDocument: { number: 'F-1', currency: 'EUR', date: '2026-03-03', total: 1000, net: 1000 } },
+  } })
+  const purchaseEntry = await prisma.accountingEntry.create({ data: {
+    companyId: company.id, fiscalYearId: fy.id, journalId: journal.id, entryNumber: '5',
+    date: new Date('2026-03-03'), description: 'Facture fournisseur', status: 'draft',
+  } })
+  const purchase = await prisma.invoice.create({ data: {
+    companyId: company.id, direction: 'PURCHASE', tiersId: supplier.id, number: 'F-1',
+    issueDate: new Date('2026-03-03'), dueDate: new Date('2026-04-03'), totalExclTax: 10, totalVat: 0,
+    totalInclTax: 10, documentFileId: pdf.id, entryId: purchaseEntry.id,
+  } })
   Object.assign(ids, {
+    [`${prefix}Purchase`]: purchase.id,
+    [`${prefix}PurchaseAttachment`]: attachment.id,
     [`${prefix}Tiers`]: customer.id,
     [`${prefix}FreeTiers`]: freeTiers.id,
     [`${prefix}PostedInvoice`]: postedInvoice.id,
@@ -835,11 +852,11 @@ export const WRITES: Call[] = [
   { label: 'delete invoice', route: 'invoice', method: 'DELETE', path: () => `/api/invoices/${ids.aDraftInvoice}`, params: p({ id: () => ids.aDraftInvoice }) },
   { label: 'post invoice', route: 'invoicePost', method: 'POST', path: () => `/api/invoices/${ids.aDraftInvoice}/post`, params: p({ id: () => ids.aDraftInvoice }) },
   { label: 'unpost invoice', route: 'invoicePost', method: 'DELETE', path: () => `/api/invoices/${ids.aPostedInvoice}/post`, params: p({ id: () => ids.aPostedInvoice }) },
-  { label: 'prepare supplier settlement', route: 'preparePurchasePayment', method: 'POST', path: () => `/api/invoices/${ids.aPostedInvoice}/prepare-payment`, params: p({ id: () => ids.aPostedInvoice }), body: () => ({ settlement: { method: 'wallet', date: '2026-01-01' }, preview: true }) },
+  { label: 'prepare supplier settlement', route: 'preparePurchasePayment', method: 'POST', path: () => `/api/invoices/${ids.aPurchase}/prepare-payment`, params: p({ id: () => ids.aPurchase }), body: () => ({ settlement: { method: 'wallet', date: '2026-01-01' }, preview: true }) },
   { label: 'record invoice payment', route: 'invoicePayments', method: 'POST', path: () => `/api/invoices/${ids.aPostedInvoice}/payments`, params: p({ id: () => ids.aPostedInvoice }), body: () => ({ entryLineId: ids.aPaymentLine }) },
   { label: 'remove invoice payment', route: 'invoicePayment', method: 'DELETE', path: () => `/api/invoices/${ids.aPostedInvoice}/payments/none`, params: p({ id: () => ids.aPostedInvoice, paymentId: () => 'none' }) },
   { label: 'settle invoice', route: 'invoiceSettle', method: 'POST', path: () => `/api/invoices/${ids.aPostedInvoice}/settle`, params: p({ id: () => ids.aPostedInvoice }) },
-  { label: 'adopt supplier invoice', route: 'adoptPurchase', method: 'POST', path: () => '/api/invoices/adopt-purchase', body: () => ({ companyId: A(), attachmentId: 'absent' }) },
+  { label: 'adopt supplier invoice', route: 'adoptPurchase', method: 'POST', path: () => '/api/invoices/adopt-purchase', body: () => ({ companyId: A(), attachmentId: ids.aPurchaseAttachment }) },
   { label: 'import invoices from Qonto', route: 'invoicesImportQonto', method: 'POST', path: () => '/api/invoices/import-qonto', body: () => ({ companyId: A() }) },
   { label: 'import an e-invoice', route: 'invoicesImportEInvoice', method: 'POST', path: () => '/api/invoices/import-e-invoice', form: () => ({ companyId: A(), mode: 'preview' }) },
   { label: 'update VAT settings', route: 'vatSettings', method: 'PUT', path: () => `/api/companies/${A()}/vat-settings`, params: p({ id: A }), body: () => ({ servicesVatOnDebits: true }) },

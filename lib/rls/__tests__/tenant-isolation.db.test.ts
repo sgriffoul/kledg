@@ -394,6 +394,7 @@ describe.skipIf(!available)('row level security: tenant isolation', () => {
 
   /** A no-op assignment for an UPDATE (the first column set to itself). */
   function firstColumnNoop(table: string): string {
+    if (table === '_EntryAttachments') return '"A" = "A"'
     if (table === 'ai_access_grant_companies') return `"companyId" = "companyId"`
     if (table === 'company_onboarding') return `"dismissedAt" = "dismissedAt"`
     return `"id" = "id"`
