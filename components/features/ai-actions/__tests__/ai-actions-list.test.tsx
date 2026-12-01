@@ -73,7 +73,7 @@ describe('AiActionsList', () => {
     await user.click(await screen.findByRole('button', { name: 'Approuver' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Approuver cette action ?')).toBeInTheDocument()
-    expect(within(dialog).getByText(/dans les 30 minutes/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/24 heures après sa création/)).toBeInTheDocument()
     const submit = within(dialog).getByRole('button', { name: 'Approuver' })
     expect(submit).toBeDisabled()
 

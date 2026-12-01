@@ -381,6 +381,9 @@ describe.skipIf(!available)('full control MCP tools', () => {
       const args = { companyId: ids.aCompany, entryId: entry.id }
 
       const refusedDry = await call(key, 'delete_draft_entry', args)
+      const remaining = Date.parse(refusedDry.data.expiresAt) - Date.now()
+      expect(remaining).toBeGreaterThan(23 * 60 * 60 * 1000)
+      expect(remaining).toBeLessThanOrEqual(24 * 60 * 60 * 1000)
       await approve(refusedDry.data.actionId, 'reject')
       const refused = await call(key, 'delete_draft_entry', { ...args, actionId: refusedDry.data.actionId })
       expect(refused.text).toContain('refusé')

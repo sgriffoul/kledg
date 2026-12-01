@@ -216,7 +216,7 @@ export function AiActionsList({ highlight }: { highlight: string | null }) {
             </DialogTitle>
             <DialogDescription>
               {deciding?.decision === 'approve'
-                ? "L'assistant pourra l'exécuter une fois, avec exactement ces paramètres, dans les 30 minutes. Saisissez votre mot de passe pour confirmer."
+                ? "L'assistant pourra l'exécuter une fois, avec exactement ces paramètres, avant l’expiration de la demande, 24 heures après sa création. Saisissez votre mot de passe pour confirmer."
                 : "L'action ne sera pas exécutée. Saisissez votre mot de passe pour confirmer."}
             </DialogDescription>
           </DialogHeader>

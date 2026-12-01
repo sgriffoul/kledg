@@ -49,7 +49,7 @@ import type { McpCaller } from '@/lib/mcp/company-access'
 import { canonicalJson } from './canonical-json'
 
 /** Time the user has to approve, and the assistant to execute once approved. */
-const PENDING_ACTION_TTL_MS = 30 * 60 * 1000
+const PENDING_ACTION_TTL_MS = 24 * 60 * 60 * 1000
 
 /** Decided, executed or expired actions are kept 30 days (shown as history), then purged. */
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000
@@ -60,7 +60,7 @@ const PENDING_ACTION_MESSAGES = {
     "Cette action attend encore l'accord de l'utilisateur : demandez-lui d'ouvrir le lien d'approbation dans Kledg, puis rappelez l'outil avec le même actionId.",
   rejected: "L'utilisateur a refusé cette action dans Kledg : elle ne sera pas exécutée.",
   done: "Cette action a déjà été exécutée. Pour la refaire, préparez une nouvelle action.",
-  expired: 'Cette action a expiré (30 minutes) : préparez une nouvelle action et faites-la approuver de nouveau.',
+  expired: 'Cette action a expiré : préparez une nouvelle action et faites-la approuver de nouveau.',
   mismatch:
     "Les arguments ne correspondent pas à l'action approuvée (outil, société ou paramètres différents) : rappelez l'outil avec exactement les arguments de l'aperçu.",
 } as const
