@@ -110,6 +110,26 @@ describe.skipIf(!available)('purchase and sales ledger (PostgreSQL)', () => {
     ]))
   })
 
+  it('keeps pretax USD wallet units and posts the full supplier payable across VAT regimes', async () => {
+    const { companyId, supplierId, fiscalYearId } = books
+    await prisma.account.create({ data: { companyId, fiscalYearId, code: '4091', label: 'Avances' } })
+    await prisma.company.update({ where: { id: companyId }, data: { vatRegime: 'simplified', isVatExempt: false } })
+    await prisma.taxRegimeHistory.create({ data: { companyId, regimeType: 'vat', regime: 'franchise',
+      startDate: new Date('2026-01-01'), endDate: new Date('2026-06-30') } })
+    for (const [date, walletDebit] of [['2026-05-01', '16.48'], ['2026-07-01', '13.73']]) {
+      const doc = await invoices.createInvoice(companyId, { direction: 'PURCHASE', typeCode: '380', tiersId: supplierId,
+        number: 'WALLET-' + date, issueDate: date, purchaseTerms: { exchange: { currency: 'USD', total: '18.06',
+          rate: '1.0957', date, source: 'BCE' } }, lines: [line('Recharge', '1', 1373, 2000, { accountCode: '4091' })] })
+      expect(doc.totalVatCents).toBe(275)
+      const posted = await posting.postInvoice(companyId, doc.id)
+      const rows = await prisma.entryLine.findMany({ where: { accountingEntryId: posted.entryId }, include: { account: true } })
+      const wallet = rows.find(row => row.account.code === '4091')!
+      expect(wallet.debit.toString()).toBe(walletDebit)
+      expect(wallet.currencyAmount?.toString()).toBe('15.05')
+      expect(rows.find(row => row.account.code === '401000')?.currencyAmount?.toString()).toBe('-18.06')
+    }
+  })
+
   it('clears new wallet and USD purchases through 401, with a balanced bank FX difference and replay protection', async () => {
     const { preparePurchasePayment } = await import('../prepare-purchase-payment')
     const { companyId, supplierId, fiscalYearId } = books

@@ -12,11 +12,11 @@
  */
 
 import { adoptPurchase } from '@/lib/invoices/adopt-purchase.service'
-import { purchaseTermsSchema, checkPurchaseTerms } from '@/lib/invoices/purchase-terms'
+import { purchaseTermsSchema, invoiceTotalsWithExchange, checkPurchaseTerms } from '@/lib/invoices/purchase-terms'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { NotFoundError, ValidationError } from '@/lib/accounting/errors'
-import { computeInvoiceTotals, parseQuantity, rateToBasisPoints } from '@/lib/invoices/amounts'
+import { parseQuantity, rateToBasisPoints } from '@/lib/invoices/amounts'
 import { assertInvoiceAmountsFit } from '@/lib/invoices/amount-bounds'
 import { AUTO_NUMBER_TYPED, INVOICE_NUMBERING_CHOICES } from '@/lib/invoices/manage-invoices.service'
 import { issueInvoice, qontoFirstActive } from '@/lib/invoices/create-in-qonto.service'
@@ -138,7 +138,7 @@ const createDraftInvoiceTool = fullControlTool({
       : null
     const tiers = await resolveTiers(args.companyId, args.tiers)
     const lines = linesOf(args)
-    const totals = computeInvoiceTotals(lines)
+    const totals = invoiceTotalsWithExchange(lines, args.purchaseTerms)
     assertInvoiceAmountsFit(totals)
     checkPurchaseTerms(args.purchaseTerms, args.direction, args.issueDate, totals.totalInclTaxCents, lines)
     const problems: string[] = []

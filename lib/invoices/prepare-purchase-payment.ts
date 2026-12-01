@@ -93,7 +93,17 @@ export async function preparePurchasePayment(companyId: string, invoiceId: strin
   const description = `Règlement ${invoice.tiers.name} · ${number}`
   if (payment) {
     const result = await createEntryAndReconcile({ companyId, transactionId: payment.id, journalId: journal.id, fiscalYearId: year.id,
-      date: new Date(date), description, reference: number, lines, afterCreate: check })
+      date: new Date(date), description, reference: number, lines, afterCreate: async (db, entryId) => {
+        await check(db, entryId)
+        if (!invoice.documentFileId) return
+        const file = await db.receiptFile.findFirstOrThrow({ where: { id: invoice.documentFileId, companyId },
+          select: { id: true, size: true, contentType: true } })
+        const existing = await db.attachment.findFirst({ where: { companyId, bankTransactionId: payment.id, receiptFileId: file.id } })
+        if (!existing) await db.attachment.create({ data: {
+          companyId, bankTransactionId: payment.id, receiptFileId: file.id, supplierId: invoice.tiersId,
+          fileName: invoice.attachmentFileName ?? number, fileSize: file.size, fileContentType: file.contentType,
+        } })
+      } })
     return { ...summary, entryId: result.id }
   }
   return prisma.$transaction(async db => {

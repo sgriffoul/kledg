@@ -22,7 +22,7 @@
  */
 
 import type { Prisma } from '@prisma/client'
-import { isAdvance, purchaseTermsSchema, checkPurchaseTerms } from './purchase-terms'
+import { walletNetInCurrency, isAdvance, purchaseTermsSchema, checkPurchaseTerms } from './purchase-terms'
 import { prisma } from '@/lib/prisma'
 import { ensureAccounts, ensureJournal } from '@/lib/accounting/fiscal-year-closure/ledger'
 import { loadRootAccount } from '@/lib/accounting/root-account'
@@ -239,6 +239,10 @@ export async function postInvoice(companyId: string, invoiceId: string, options:
       }
     }
 
+    const taxedAdvance = invoice.lines.length === 1 && isAdvance(lineCodes[0].code) && invoice.lines[0].vatRateBp > 0
+    const walletUnits = taxedAdvance && terms?.exchange
+      ? walletNetInCurrency(terms.exchange.total, invoice.lines[0].vatRateBp)
+      : taxedAdvance ? invoice.lines[0].totalExclTax.toFixed(2) : terms?.exchange?.total
     const entry = await createEntryInTx(tx, {
       companyId,
       journalId: journal.id,
@@ -250,9 +254,12 @@ export async function postInvoice(companyId: string, invoiceId: string, options:
       status: 'draft',
       lines: plan.lines.map((line) => ({
         accountId: line.accountId,
-        ...(terms?.exchange && (line.accountId === tiersAccount.id || advanceIds.has(line.accountId)) ? {
+        ...(advanceIds.has(line.accountId) && walletUnits ? {
+          currencyCode: terms?.exchange?.currency ?? 'EUR',
+          currencyAmount: (line.creditCents ? '-' : '') + walletUnits,
+        } : terms?.exchange && line.accountId === tiersAccount.id ? {
           currencyCode: terms.exchange.currency,
-          currencyAmount: line.creditCents ? '-' + terms.exchange.total : terms.exchange.total,
+          currencyAmount: (line.creditCents ? '-' : '') + terms.exchange.total,
         } : {}),
         debit: centsToDecimal(line.debitCents),
         credit: centsToDecimal(line.creditCents),

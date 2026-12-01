@@ -41,11 +41,11 @@ import { writeAuditLog } from '@/lib/audit'
 import { dayToDate } from '@/lib/accounting/entry-date'
 import { getPaymentTerms } from '@/lib/companies/payment-terms.service'
 import { termsOfTiers } from '@/lib/tiers/manage-tiers.service'
-import { checkPurchaseTerms, isAdvance, purchaseTermsSchema } from './purchase-terms'
+import { invoiceTotalsWithExchange, checkPurchaseTerms, isAdvance, purchaseTermsSchema } from './purchase-terms'
 import { accountCodeError } from '@/lib/tiers/rules'
 import { calendarDayOf, formatIsoDateFr } from '@/lib/utils/date'
 import { centsToDecimal, parseCents } from '@/lib/utils/money'
-import { computeInvoiceTotals, formatVatRate, isFrenchVatRate, parseQuantity, type InvoiceTotals } from './amounts'
+import { formatVatRate, isFrenchVatRate, parseQuantity, type InvoiceTotals } from './amounts'
 import { assertInvoiceAmountsFit } from './amount-bounds'
 import { assertOutsideRunningSeries, loadNumberingSettings, lockInvoiceNumbers, peekNextNumber } from './numbering/series'
 import { VAT_EXEMPTION_CODES, invoiceExemptionMentions, isVatExemption, type VatExemption } from './vat-exemptions'
@@ -429,6 +429,7 @@ function prepareLines(
   direction: InvoiceDirection,
   lines: CreateInvoiceInput['lines'],
   company: { isVatExempt: boolean },
+  terms?: CreateInvoiceInput['purchaseTerms'],
 ): { prepared: PreparedLine[]; totals: InvoiceTotals } {
   const errors: string[] = []
   const kind = direction === 'SALE' ? 'CUSTOMER' : 'SUPPLIER'
@@ -463,7 +464,7 @@ function prepareLines(
     }
   })
   if (errors.length > 0) throw new ValidationError(errors.join(' '))
-  const totals = computeInvoiceTotals(prepared)
+  const totals = invoiceTotalsWithExchange(prepared, terms)
   assertInvoiceAmountsFit(totals)
   if (totals.totalInclTaxCents <= 0) throw new ValidationError('Le total de la facture doit être positif.')
   return { prepared, totals }
@@ -605,7 +606,7 @@ export async function createInvoice(
   const run = async (tx: Prisma.TransactionClient) => {
     const company = await loadCompany(tx, companyId)
     const tiers = await loadTiersForInvoice(tx, companyId, input.tiersId, input.direction)
-    const { prepared, totals } = prepareLines(input.direction, input.lines, company)
+    const { prepared, totals } = prepareLines(input.direction, input.lines, company, input.purchaseTerms)
     checkPurchaseTerms(input.purchaseTerms, input.direction, input.issueDate, totals.totalInclTaxCents, input.lines)
     const origin = options.origin ?? (await originOfNewInvoice(tx, companyId, input.direction, input.numbering))
     const number = numberForOrigin(origin, input.number)
@@ -724,8 +725,8 @@ export async function updateInvoice(companyId: string, id: string, input: Update
     }
     const company = await loadCompany(tx, companyId)
     const tiers = await loadTiersForInvoice(tx, companyId, input.tiersId, current.direction)
-    const { prepared, totals } = prepareLines(current.direction, input.lines, company)
     const terms = input.purchaseTerms ?? (current.purchaseTerms ? purchaseTermsSchema.parse(current.purchaseTerms) : undefined)
+    const { prepared, totals } = prepareLines(current.direction, input.lines, company, terms)
     checkPurchaseTerms(terms, current.direction, input.issueDate, totals.totalInclTaxCents, input.lines)
     await lockInvoiceNumbers(tx, companyId)
     if (number) {
