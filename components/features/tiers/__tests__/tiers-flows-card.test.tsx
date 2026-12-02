@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@/lib/logger', () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }))
 
-import { TiersFlowsCard } from '../tiers-flows-card'
+import { FlowTooltip, TiersFlowsCard } from '../tiers-flows-card'
 import { buildTiersFlows, type FlowEntry } from '@/lib/reports/third-parties/tiers-flows'
 import type { TiersFlowsReport } from '@/lib/reports/third-parties/get-third-party-reports.service'
 
@@ -55,6 +55,14 @@ afterEach(() => {
 })
 
 describe('TiersFlowsCard', () => {
+  it('reads the customer amount and share from the Sankey tooltip envelope', () => {
+    const source = { role: 'customer' as const, name: 'Liv Ortho', cents: 40000, share: 58.6 }
+    const target = { ...source, role: 'company' as const, name: 'VOICEAI' }
+    const item = { ...source, source, target }
+    const { container } = render(<FlowTooltip active payload={[{ payload: { name: 'Liv Ortho - VOICEAI', payload: item } }]} report={report([])} />)
+    expect(plain(container.textContent)).toContain('Liv Ortho400,00 € TTC58,6 % du facturé aux clients')
+  })
+
   it('draws the flows of the year with a legend and gives every figure as text', async () => {
     render(<TiersFlowsCard companyId="atelier" />)
     const chart = await screen.findByRole('img', { name: /Diagramme des flux de l'exercice 2026/ })

@@ -60,9 +60,10 @@ interface TooltipItem {
   share?: number
 }
 
-function FlowTooltip({ active, payload, report }: { active?: boolean; payload?: Array<{ payload: TooltipItem }>; report: TiersFlowsReport }) {
-  const item = payload?.[0]?.payload
-  if (!active || !item) return null
+export function FlowTooltip({ active, payload, report }: { active?: boolean; payload?: Array<{ payload: TooltipItem & { payload?: TooltipItem } }>; report: TiersFlowsReport }) {
+  const entry = payload?.[0]?.payload
+  const item = entry?.payload ?? entry
+  if (!active || !item?.role) return null
   if (item.role === 'company') {
     return (
       <FlowTooltipShell>
@@ -72,14 +73,15 @@ function FlowTooltip({ active, payload, report }: { active?: boolean; payload?: 
       </FlowTooltipShell>
     )
   }
+  if (item.cents == null || item.share == null) return null
   const customer = item.role === 'customer'
   const name = item.source && item.target ? (customer ? item.source.name : item.target.name) : item.name
   return (
     <FlowTooltipShell>
       <p className="font-medium">{name}</p>
-      <p className="num">{formatCentsFr(item.cents ?? 0)} TTC</p>
+      <p className="num">{formatCentsFr(item.cents)} TTC</p>
       <p className="text-muted-foreground">
-        {percent(item.share ?? 0)} {customer ? 'du facturé aux clients' : 'du facturé par les fournisseurs'}
+        {percent(item.share)} {customer ? 'du facturé aux clients' : 'du facturé par les fournisseurs'}
       </p>
     </FlowTooltipShell>
   )
@@ -211,7 +213,7 @@ export function TiersFlowsCard({ companyId }: { companyId: string }) {
           <h2>Clients et fournisseurs de l&apos;exercice</h2>
         </CardTitle>
         <CardDescription>
-          Qui vous a apporté de l&apos;argent et où il est allé&nbsp;: montants TTC facturés sur l&apos;exercice, avoirs déduits, écritures validées seulement.
+          Montants TTC facturés sur l&apos;exercice, avances facturées comprises et avoirs déduits. Seules les écritures validées sont prises en compte.
         </CardDescription>
         <CardAction className="w-44 space-y-1">
           <Label htmlFor="tiers-flows-fiscal-year" className="sr-only">

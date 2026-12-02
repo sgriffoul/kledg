@@ -22,6 +22,18 @@ const sale = (aux: [string, string | null], cents: number) => entry([line('41100
 const purchase = (aux: [string, string | null], cents: number, account = '606100') => entry([line(account, cents, 0), line('401000', 0, cents, aux)])
 
 describe('buildTiersFlows', () => {
+  it('counts billed advances and excludes settlement reclassifications and FX payments', () => {
+    const aux: [string, string] = ['F1', 'Cloud']
+    const advance = purchase(aux, 2500, '4091')
+    const correction = entry([line('401', 2500, 0, aux), line('6511', 0, 2500)])
+    const fx = entry([line('401', 2500, 0, aux), line('656', 1, 0), line('512', 0, 2501)])
+    const flows = buildTiersFlows([
+      { ...advance, journalCode: 'AC' }, { ...advance, journalCode: 'CUSTOM', invoiceDirection: 'PURCHASE' },
+      { ...correction, journalCode: 'OD' }, { ...fx, journalCode: 'BQ' },
+    ])
+    expect(flows.suppliers.totalCents).toBe(5000)
+  })
+
   it('counts the billing lines, never the payments nor the opening entry', () => {
     const flows = buildTiersFlows([
       sale(['C001', 'Martin SA'], 120_000),

@@ -5,11 +5,8 @@
  * (docs/factures-et-tiers.md#flux-de-lexercice). Pure module: the service
  * (tiers-flows.service.ts) loads the entries, the tests feed them directly.
  *
- * A line of a customer (411) or supplier (401) account counts only when it
- * bills: its entry also has a line on a revenue account (class 7) for a
- * customer, on an expense (class 6) or fixed asset (class 2) account for a
- * supplier. Payments (bank, class 5) and the opening entry are left out; a
- * credit note is a billing entry the other way round, so it is netted.
+ * Use the linked invoice (or original for a reversal), then the journal.
+ * For other imported journals, use the counterpart accounts as a fallback.
  *
  * Amounts are TTC, in cents: a customer is billed debit - credit of its
  * lines, a supplier bills credit - debit. Tiers are grouped by auxiliary
@@ -37,6 +34,8 @@ export interface FlowEntryLine {
 export interface FlowEntry {
   /** Entry of the opening journal (à-nouveaux): never a billing. */
   opening: boolean
+  journalCode?: string
+  invoiceDirection?: 'PURCHASE' | 'SALE'
   lines: FlowEntryLine[]
 }
 
@@ -68,9 +67,20 @@ const OTHERS_NAMES: Record<ThirdPartyKind, (n: number) => string> = {
   suppliers: (n) => `Autres fournisseurs (${n})`,
 }
 
-/** Whether an entry bills a tiers of this kind: a sale (class 7), or a purchase (class 6 or 2). */
+/** Classify the document before inspecting its counterpart accounts. */
 function bills(entry: FlowEntry, kind: ThirdPartyKind): boolean {
   if (entry.opening) return false
+  if (entry.invoiceDirection) return entry.invoiceDirection === (kind === 'customers' ? 'SALE' : 'PURCHASE')
+  switch (entry.journalCode?.toUpperCase()) {
+    case 'AC': return kind === 'suppliers'
+    case 'VE':
+    case 'VT': return kind === 'customers'
+    case 'BQ':
+    case 'CA':
+    case 'AN':
+    case 'OD': return false
+  }
+  if (entry.lines.some((line) => line.accountCode.startsWith('5'))) return false
   return entry.lines.some((l) => (kind === 'customers' ? l.accountCode.startsWith('7') : l.accountCode.startsWith('6') || l.accountCode.startsWith('2')))
 }
 

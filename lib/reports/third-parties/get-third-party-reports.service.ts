@@ -218,11 +218,15 @@ async function loadFlowEntries(companyId: string, fiscalYearId: string): Promise
     },
     select: {
       journal: { select: { code: true } },
+      invoice: { select: { direction: true } },
+      reversalOf: { select: { journal: { select: { code: true } }, invoice: { select: { direction: true } } } },
       lines: { select: { debit: true, credit: true, auxiliaryAccountNumber: true, auxiliaryAccountLabel: true, account: { select: { code: true } } } },
     },
   })
   return rows.map((row) => ({
     opening: row.journal.code === OPENING_JOURNAL.code,
+    journalCode: (row.reversalOf ?? row).journal.code,
+    invoiceDirection: (row.reversalOf ?? row).invoice?.direction,
     lines: row.lines.map((line) => ({
       accountCode: line.account.code,
       auxiliaryAccountNumber: line.auxiliaryAccountNumber,
