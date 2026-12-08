@@ -113,6 +113,7 @@ export interface VatEntry {
   reference: string | null
   lines: VatEntryLine[]
   /** The sales invoice this entry posts. */
+  purchase?: { number: string | null; serviceBaseCents: number }
   invoice?: VatInvoiceSource | null
   /** The sales invoices whose pending VAT this entry moves from 44574 to 44571 (one per payment). */
   vatTransferOf?: VatInvoiceSource[]
@@ -361,7 +362,42 @@ function emptyMovements(): VatMovements {
 }
 
 /** Sorts the VAT of validated entries dated in the period (balance and settlement entries are skipped). */
+/** Article 283-2 CGI, CA3 A3 and 08: the separately booked tax is the tax source;
+ * the validated purchase supplies only its base. Match within the company/period
+ * loaded by the caller, on the same day and exact supplier invoice number.
+ */
+function separateServiceBases(entries: VatEntry[]): Map<string, number> {
+  const bases = new Map<string, number>()
+  const taxes = new Map<string, VatEntry | null>()
+  for (const entry of entries) {
+    if (!entry.reference || isBalanceEntry(entry) || isSettlementEntry(entry)) continue
+    const key = entry.date + '/' + entry.reference
+    if (entry.purchase?.number === entry.reference) {
+      const base = entry.purchase.serviceBaseCents
+      const services = net(entry.lines, (code) => code.startsWith('6') && !isGoodsPurchase(code) && !code.startsWith('6352'))
+      const plain = entry.lines.every((l) => l.code.startsWith('401') ||
+        (l.code.startsWith('6') && !isGoodsPurchase(l.code) && !l.code.startsWith('6352')))
+      bases.set(key, !bases.has(key) && plain && services === base ? base : 0)
+    }
+    if (entry.lines.some((l) => isAutoliquidationCode(l.code))) {
+      taxes.set(key, taxes.has(key) ? null : entry)
+    }
+  }
+  const result = new Map<string, number>()
+  for (const [key, tax] of taxes) {
+    const base = bases.get(key)
+    if (!tax || !base || tax.journalCode !== 'OD' || tax.lines.length !== 2) continue
+    const credit = tax.lines.find((l) => l.code === '4452' && l.creditCents > 0 && !l.debitCents)
+    const expense = tax.lines.find((l) => l.code.startsWith('6') && !l.creditCents)
+    if (credit && expense && !isGoodsPurchase(expense.code) && expense.debitCents === credit.creditCents && inferRate(credit.creditCents, base, 0)) {
+      result.set(tax.id, base)
+    }
+  }
+  return result
+}
+
 export function classifyEntries(entries: VatEntry[]): VatMovements {
+  const separateBases = separateServiceBases(entries)
   const m = emptyMovements()
   const unhandled = new Map<string, UnhandledAccount>()
   for (const entry of entries) {
@@ -417,8 +453,9 @@ export function classifyEntries(entries: VatEntry[]): VatMovements {
     } else if (autoliquidated > 0) {
       const baseLines = lines.filter((l) => (l.code.startsWith('6') && !l.code.startsWith('6352')) || l.code.startsWith('2'))
       const goods = baseLines.filter((l) => isGoodsPurchase(l.code)).reduce((s, l) => s + l.debitCents - l.creditCents, 0)
-      const services = baseLines.filter((l) => !isGoodsPurchase(l.code)).reduce((s, l) => s + l.debitCents - l.creditCents, 0)
-      const rate = inferRate(autoliquidated, goods + services, Math.max(1, baseLines.length))
+      const separateBase = separateBases.get(entry.id)
+      const services = separateBase ?? baseLines.filter((l) => !isGoodsPurchase(l.code)).reduce((s, l) => s + l.debitCents - l.creditCents, 0)
+      const rate = inferRate(autoliquidated, goods + services, separateBase ? 0 : Math.max(1, baseLines.length))
       if (rate && goods >= 0 && services >= 0) {
         const [goodsVat, servicesVat] = allocateCents(autoliquidated, [goods, services])
         if (goods > 0) addTo(m.autoliquidationGoods, [{ rateBp: rate, baseCents: goods, vatCents: goodsVat }])

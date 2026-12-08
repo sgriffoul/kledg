@@ -128,6 +128,10 @@ type InvoiceRow = {
 }
 
 const INVOICE_SELECT = {
+  number: true,
+  typeCode: true,
+  totalVat: true,
+  totalExclTax: true,
   direction: true,
   lines: { select: { vatRateBp: true, totalExclTax: true, nature: true } },
   vatBreakdown: { select: { vatRateBp: true, baseAmount: true, vatAmount: true } },
@@ -167,6 +171,13 @@ async function loadPeriodEntries(companyId: string, period: VatPeriod): Promise<
     journalCode: row.journal.code,
     reference: row.reference,
     lines: row.lines.map((l) => ({ code: l.account.code, debitCents: cents(l.debit), creditCents: cents(l.credit) })),
+    purchase: row.invoice?.direction === 'PURCHASE' ? {
+      number: row.invoice.number,
+      // Only a plain, untaxed supplier invoice can support a separate reverse charge.
+      serviceBaseCents: row.invoice.typeCode === '380' && cents(row.invoice.totalVat) === 0 &&
+        row.invoice.lines.every((line) => line.nature === 'SERVICES' && line.vatRateBp === 0)
+        ? cents(row.invoice.totalExclTax) : 0,
+    } : undefined,
     invoice: invoiceSource(row.invoice),
     vatTransferOf: row.vatTransfers.map((t) => invoiceSource(t.invoice)).filter((s): s is VatInvoiceSource => s !== null),
   }))
