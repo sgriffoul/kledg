@@ -396,6 +396,19 @@ function separateServiceBases(entries: VatEntry[]): Map<string, number> {
   return result
 }
 
+/** CA3 notice 3310, A3 and rate lines. Only recover a service advance
+ * base from a linked untaxed invoice. Never create tax from a 4091 debit. */
+function serviceAdvanceBase(entry: VatEntry, vat: number): number | undefined {
+  const base = entry.purchase?.serviceBaseCents
+  if (!base || base <= 0 || entry.lines.length !== 4) return
+  const advance = entry.lines.some(l => /^4091[0-9]*$/.test(l.code) && l.debitCents === base && !l.creditCents)
+  const supplier = entry.lines.some(l => l.code.startsWith('401') && l.creditCents === base && !l.debitCents)
+  const due = entry.lines.some(l => l.code === '4452' && l.creditCents === vat && !l.debitCents)
+  const offset = entry.lines.some(l => (l.code.startsWith('44566') || l.code.startsWith('6352')) &&
+    l.debitCents === vat && !l.creditCents)
+  if (advance && supplier && due && offset) return base
+}
+
 export function classifyEntries(entries: VatEntry[]): VatMovements {
   const separateBases = separateServiceBases(entries)
   const m = emptyMovements()
@@ -453,7 +466,7 @@ export function classifyEntries(entries: VatEntry[]): VatMovements {
     } else if (autoliquidated > 0) {
       const baseLines = lines.filter((l) => (l.code.startsWith('6') && !l.code.startsWith('6352')) || l.code.startsWith('2'))
       const goods = baseLines.filter((l) => isGoodsPurchase(l.code)).reduce((s, l) => s + l.debitCents - l.creditCents, 0)
-      const separateBase = separateBases.get(entry.id)
+      const separateBase = separateBases.get(entry.id) ?? serviceAdvanceBase(entry, autoliquidated)
       const services = separateBase ?? baseLines.filter((l) => !isGoodsPurchase(l.code)).reduce((s, l) => s + l.debitCents - l.creditCents, 0)
       const rate = inferRate(autoliquidated, goods + services, separateBase ? 0 : Math.max(1, baseLines.length))
       if (rate && goods >= 0 && services >= 0) {
