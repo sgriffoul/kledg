@@ -155,8 +155,9 @@ async function loadPeriodEntries(companyId: string, period: VatPeriod): Promise<
       entryNumber: true,
       date: true,
       reference: true,
+      description: true,
       journal: { select: { code: true } },
-      lines: { select: { debit: true, credit: true, account: { select: { code: true } } } },
+      lines: { select: { description: true, debit: true, credit: true, account: { select: { code: true } } } },
       invoice: { select: INVOICE_SELECT },
       vatTransfers: { select: { invoice: { select: INVOICE_SELECT } } },
     },
@@ -170,7 +171,8 @@ async function loadPeriodEntries(companyId: string, period: VatPeriod): Promise<
     date: day(row.date),
     journalCode: row.journal.code,
     reference: row.reference,
-    lines: row.lines.map((l) => ({ code: l.account.code, debitCents: cents(l.debit), creditCents: cents(l.credit) })),
+    description: row.description,
+    lines: row.lines.map((l) => ({ code: l.account.code, description: l.description, debitCents: cents(l.debit), creditCents: cents(l.credit) })),
     purchase: row.invoice?.direction === 'PURCHASE' ? {
       number: row.invoice.number,
       // Only a plain, untaxed supplier invoice can support a separate reverse charge.
