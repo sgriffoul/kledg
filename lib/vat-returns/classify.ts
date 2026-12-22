@@ -409,7 +409,57 @@ function serviceAdvanceBase(entry: VatEntry, vat: number): number | undefined {
   if (advance && supplier && due && offset) return base
 }
 
+/**
+ * Secretiar imports (CGI art. 269, 2-c, CA3 A1 and rate lines).
+ * Only the OD carries tax due. Recover its base from a unique single-rate
+ * service sale in the same period. Round cumulative shares so the last
+ * receipt clears the exact invoice base even after several part payments.
+ */
+function externalReceiptSplits(entries: VatEntry[]): Map<string, RateBucket[]> {
+  const groups = new Map<string, VatEntry[]>()
+  const result = new Map<string, RateBucket[]>()
+  for (const entry of entries) {
+    const ref = entry.reference
+    if (!ref || !/^FAC-\d{4}-(?!0+$)\d{6,}$/.test(ref)) continue
+    if (entry.journalCode !== 'VE' && !entry.lines.some(l => isPendingCode(l.code))) continue
+    const group = groups.get(ref) ?? []
+    group.push(entry)
+    groups.set(ref, group)
+  }
+
+  for (const [ref, group] of groups) {
+    const sales = group.filter(e => e.journalCode === 'VE')
+    const sale = sales[0]
+    if (sales.length !== 1 || sale.number !== 'SEC-' + ref || sale.invoice || sale.lines.length !== 3) continue
+    const base = -net(sale.lines, c => c.startsWith('706'))
+    const tax = -net(sale.lines, c => c === '44574')
+    const rateBp = inferRate(tax, base, 0)
+    if (!rateBp || net(sale.lines, c => c.startsWith('411')) !== base + tax) continue
+
+    const transfers = group.filter(e => e !== sale)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number))
+    if (new Set(transfers.map(e => e.number)).size !== transfers.length) continue
+    const shares: RateBucket[] = []
+    let posted = 0
+    let allocated = 0
+    for (const t of transfers) {
+      if (t.date < sale.date || t.journalCode !== 'OD' || !/^SEC-EXT-[a-f0-9]{64}$/.test(t.number) ||
+          t.invoice || t.vatTransferOf?.length || t.lines.length !== 2) break
+      const vatCents = net(t.lines, c => c === '44574')
+      if (vatCents <= 0 || vatCents > tax - posted || net(t.lines, c => c === '44571') !== -vatCents) break
+      posted += vatCents
+      const cumulative = mulDiv(base, posted, tax)
+      shares.push({ rateBp, baseCents: cumulative - allocated, vatCents })
+      allocated = cumulative
+    }
+    // Never partially classify an ambiguous or overpaid group.
+    if (shares.length === transfers.length) transfers.forEach((t, i) => result.set(t.id, [shares[i]]))
+  }
+  return result
+}
+
 export function classifyEntries(entries: VatEntry[]): VatMovements {
+  const external = externalReceiptSplits(entries)
   const separateBases = separateServiceBases(entries)
   const m = emptyMovements()
   const unhandled = new Map<string, UnhandledAccount>()
@@ -428,7 +478,7 @@ export function classifyEntries(entries: VatEntry[]): VatMovements {
     m.pendingDeductibleCents += net(lines, isPendingDeductibleCode)
 
     if (collected > 0) {
-      const split = collectedSplit(entry, collected, revenue)
+      const split = external.get(entry.id) ?? collectedSplit(entry, collected, revenue)
       if (split) addTo(m.collected, split)
       else m.unidentified.push({ id: entry.id, number: entry.number, date: entry.date, vatCents: collected, baseCents: Math.max(revenue, 0), kind: 'collected' })
     } else if (collected < 0) {
