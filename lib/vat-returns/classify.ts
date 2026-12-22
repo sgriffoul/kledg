@@ -80,6 +80,7 @@
  * for the user to split by hand, and the checks say so.
  */
 
+import { parseCents } from '@/lib/utils/money'
 import { allocateCents, vatOnBaseCents } from '@/lib/invoices/amounts'
 import { REGULARISATION_REFERENCE_PREFIX } from '@/lib/vat-deduction/rules'
 
@@ -88,6 +89,7 @@ export const DECLARED_RATES_BP = [2000, 1000, 550, 210] as const
 export type DeclaredRate = (typeof DECLARED_RATES_BP)[number]
 
 interface VatEntryLine {
+  description?: string | null
   code: string
   debitCents: number
   creditCents: number
@@ -106,6 +108,7 @@ export interface VatInvoiceSource {
 }
 
 export interface VatEntry {
+  description?: string | null
   id: string
   number: string
   date: string
@@ -361,7 +364,23 @@ function emptyMovements(): VatMovements {
   }
 }
 
-/** Sorts the VAT of validated entries dated in the period (balance and settlement entries are skipped). */
+/** CGI art. 266, 1 bis and 283-2. The exchange rate at the tax point
+ * can differ from the later purchase rate. Accept only the explicit FX
+ * calculation corroborated by the tax line, never infer HT from tax alone.
+ * The caller checks the balanced two-line OD and the unique VAT rate.
+ */
+function foreignServiceBase(tax: VatEntry, credit: VatEntryLine): number {
+  const match = /^.+ – TVA sur services hors UE – ([A-Za-z0-9._-]+) – (\d{1,12},\d{2}) USD \/ (\d{1,6}),(\d{4}) = (\d{1,12},\d{2}) € HT à 20 %$/.exec(tax.description ?? '')
+  if (!match || match[1] !== tax.reference || tax.invoice || tax.purchase) return 0
+  const [, , dollars, whole, fraction, euros] = match
+  if (credit.description !== 'TVA due sur services hors UE – base ' + euros + ' € à 20 %') return 0
+  const usd = parseCents(dollars)
+  const base = parseCents(euros)
+  const rate = Number(whole + fraction)
+  if (!usd || !base || !rate || mulDiv(usd, 10000, rate) !== base) return 0
+  return vatOnBaseCents(base, 2000) === credit.creditCents ? base : 0
+}
+
 /** Article 283-2 CGI, CA3 A3 and 08: the separately booked tax is the tax source;
  * the validated purchase supplies only its base. Match within the company/period
  * loaded by the caller, on the same day and exact supplier invoice number.
@@ -369,6 +388,7 @@ function emptyMovements(): VatMovements {
 function separateServiceBases(entries: VatEntry[]): Map<string, number> {
   const bases = new Map<string, number>()
   const taxes = new Map<string, VatEntry | null>()
+  const taxCounts = new Map<string, number>()
   for (const entry of entries) {
     if (!entry.reference || isBalanceEntry(entry) || isSettlementEntry(entry)) continue
     const key = entry.date + '/' + entry.reference
@@ -380,18 +400,24 @@ function separateServiceBases(entries: VatEntry[]): Map<string, number> {
       bases.set(key, !bases.has(key) && plain && services === base ? base : 0)
     }
     if (entry.lines.some((l) => isAutoliquidationCode(l.code))) {
+      taxCounts.set(entry.reference, (taxCounts.get(entry.reference) ?? 0) + 1)
       taxes.set(key, taxes.has(key) ? null : entry)
     }
   }
   const result = new Map<string, number>()
   for (const [key, tax] of taxes) {
-    const base = bases.get(key)
-    if (!tax || !base || tax.journalCode !== 'OD' || tax.lines.length !== 2) continue
+    if (!tax || !tax.reference || tax.journalCode !== 'OD' || tax.lines.length !== 2) continue
     const credit = tax.lines.find((l) => l.code === '4452' && l.creditCents > 0 && !l.debitCents)
     const expense = tax.lines.find((l) => l.code.startsWith('6') && !l.creditCents)
-    if (credit && expense && !isGoodsPurchase(expense.code) && expense.debitCents === credit.creditCents && inferRate(credit.creditCents, base, 0)) {
-      result.set(tax.id, base)
+    if (!credit || !expense || isGoodsPurchase(expense.code) || expense.debitCents !== credit.creditCents) continue
+    let base = bases.get(key)
+    if (tax.description?.includes(' – TVA sur services hors UE – ') && expense.code === '6352') {
+      if (taxCounts.get(tax.reference) !== 1) continue
+      const converted = foreignServiceBase(tax, credit)
+      if (!converted || (base !== undefined && base !== converted)) continue
+      base = converted
     }
+    if (base && inferRate(credit.creditCents, base, 0)) result.set(tax.id, base)
   }
   return result
 }
